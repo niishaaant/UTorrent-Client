@@ -1,0 +1,44 @@
+### Key Takeaways from the BitTorrent Client Codebase
+
+**1. Modularity:**
+*   `torrent.rs`: Handles .torrent file parsing and metadata extraction.
+*   `tracker.rs`: Manages communication with BitTorrent trackers for peer discovery.
+*   `peers.rs`: Implements the BitTorrent peer handshake protocol.
+*   `main.rs`: Application entry point, orchestrating the process.
+
+**2. Torrent File Parsing (`src/torrent.rs`):**
+*   Uses `serde` and `serde_bencode` for deserializing bencoded .torrent files.
+*   Handles both single-file and multi-file torrents using `FileInfo` enum and `#[serde(untagged)]`.
+*   Calculates `info_hash` (torrent identifier) and `total_length`.
+*   Extracts and deduplicates HTTP/HTTPS tracker URLs from `announce` and `announce-list` fields.
+
+**3. Tracker Communication (`src/tracker.rs`):**
+*   `get_peers_and_handshake` is the core function.
+*   Iterates through all available HTTP trackers.
+*   Sends HTTP GET requests to trackers using `reqwest`.
+*   Parses tracker responses (bencoded `TrackerResponse` containing peer lists).
+*   **Aggregates and Deduplicates Peers:** Collects peers from all successful tracker responses and uses a `HashSet` to ensure uniqueness.
+*   **Immediate Handshake Attempt:** Crucially, it attempts to handshake with each discovered peer *immediately* upon discovery from a tracker. It returns the first successful handshake.
+*   Includes robust error logging for network issues, decoding errors, and handshake failures.
+
+**4. Peer Handshake (`src/peers.rs`):**
+*   `Handshake` struct represents the BitTorrent handshake message.
+*   `serialize()` method converts the `Handshake` struct into the byte format for sending.
+*   `read_from()` method parses incoming bytes into a `Handshake` struct, including validation for `pstrlen`, protocol string, and `info_hash`.
+*   The `handshake()` function establishes a TCP connection, sends the outgoing handshake, receives and validates the incoming handshake.
+*   Handles common handshake failures (e.g., non-BitTorrent responses like HTTP errors).
+
+**5. Main Application Flow (`src/main.rs`):**
+*   Loads the torrent file.
+*   Defines a local `peer_id` (currently hardcoded).
+*   Calls `tracker::get_peers_and_handshake` to initiate the peer discovery and handshake process.
+*   Prints success or error messages based on the handshake outcome.
+
+**6. Error Handling:**
+*   Extensive use of `anyhow::Result` for simplified error propagation.
+*   Detailed `eprintln!` messages provide context for failures at various stages (tracker connection, response decoding, handshake).
+
+**7. Next Steps:**
+*   After a successful handshake, the `TcpStream` is available for further BitTorrent protocol messages (e.g., `choke`, `unchoke`, `interested`, `request`, `piece`) to actually download data.
+*   Consider implementing a random `peer_id` generation.
+*   Explore DHT and PEX for more robust peer discovery beyond just trackers.
