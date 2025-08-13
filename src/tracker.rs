@@ -77,9 +77,11 @@ pub fn get_peers_from_tracker(
     Ok(peers)
 }
 
-pub fn get_peers_and_handshake(torrent: &Torrent, peer_id: &[u8; 20]) -> Result<TcpStream> {
+pub fn get_peers_and_handshake(torrent: &Torrent, peer_id: &[u8; 20]) -> Result<Vec<TcpStream>> {
     let tracker_urls = torrent.get_tracker_urls();
     let all_peers = Arc::new(Mutex::new(HashSet::new()));
+
+    let mut successful_streams = Vec::new();
 
     for tracker_url in tracker_urls {
         match get_peers_from_tracker(&tracker_url, torrent, peer_id) {
@@ -92,7 +94,7 @@ pub fn get_peers_and_handshake(torrent: &Torrent, peer_id: &[u8; 20]) -> Result<
                         match peers::handshake(&peer, torrent, peer_id) {
                             Ok(stream) => {
                                 println!("Handshake successful with peer: {:?}", peer);
-                                return Ok(stream);
+                                successful_streams.push(stream);
                             }
                             Err(e) => {
                                 eprintln!("Handshake failed with peer {:?}: {}", peer, e);
@@ -111,6 +113,10 @@ pub fn get_peers_and_handshake(torrent: &Torrent, peer_id: &[u8; 20]) -> Result<
                 eprintln!("Failed to get peers from tracker {}: {}", tracker_url, e);
             }
         }
+    }
+
+    if successful_streams.len() > 0 {
+        return Ok(successful_streams);
     }
 
     Err(anyhow!("Could not establish handshake with any peer"))
